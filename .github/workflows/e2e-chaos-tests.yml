@@ -27,10 +27,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CHAOS_MESH_VERSION: 2.6.0
-  # When bumping CHAOS_MESH_VERSION, update this checksum to match the new install.sh:
-  #   curl -sSL "https://mirrors.chaos-mesh.org/v<VERSION>/install.sh" | sha256sum
-  CHAOS_MESH_INSTALL_SHA256: 49374b8edb60d1a1f4a68fcb22c0eb9f99338a4e55fa32e51a88c0b9a0ef1adb
+  CHAOS_MESH_VERSION: 2.8.3
   CHAOS_TESTS_MODULE: chaos-tests
   MAVEN_ARGS: -B -C -V -ntp -Dhttp.keepAlive=false -e
 
@@ -46,33 +43,33 @@ jobs:
       fail-fast: false
       matrix:
         kubernetes: [v1.36.0]
-        java-version: [11,17]
-        http-client: [okhttp,jdk,jetty,vertx,vertx-5]
+        java-version: [17,21]
+        http-client: [okhttp,jdk,jetty,vertx-4,vertx-5]
         chaos-test: ["network-delay.yaml", "network-loss.yaml", "network-duplicate.yaml"]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
       - name: Setup Minikube-Kubernetes
-        uses: manusa/actions-setup-minikube@b65276017fdec6f1e6498129fb740e34e260dc55 # v2.18.0
+        uses: manusa/actions-setup-minikube@001b9f30165b2a875b835ec5183ced75b94bc269 # v2.19.0
         with:
           minikube version: v1.38.1
           kubernetes version: ${{ matrix.kubernetes }}
           github token: ${{ secrets.GITHUB_TOKEN }}
       - name: Setup Java ${{ matrix.java-version }}
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: "${{ matrix.java-version }}"
           distribution: "temurin"
           cache: maven
       - name: Setup Kubectl # Chaos-Mesh setup requires a functional kubectl version for all cluster versiones
-        uses: azure/setup-kubectl@829323503d1be3d00ca8346e5391ca0b07a9ab0d # v5.1.0
+        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
           version: ${{ matrix.kubernetes }}
       - name: Install Chaos Mesh
         run: |
-          curl -sSL "https://mirrors.chaos-mesh.org/v${CHAOS_MESH_VERSION}/install.sh" -o install.sh
-          echo "${CHAOS_MESH_INSTALL_SHA256}  install.sh" | sha256sum -c -
-          bash install.sh
+          helm repo add chaos-mesh https://charts.chaos-mesh.org
+          kubectl create ns chaos-mesh
+          helm install chaos-mesh chaos-mesh/chaos-mesh -n=chaos-mesh --version ${CHAOS_MESH_VERSION}
           kubectl wait --for=condition=Ready pods --all-namespaces --all --timeout=600s
       - name: Run Chaos Tests
         env:
